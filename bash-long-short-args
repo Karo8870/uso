@@ -1,0 +1,137 @@
+For this, Bash has a very useful built-in command: `getopts` for short options and a `case` loop for more flexible argument parsing.
+
+There are two types of arguments:
+
+- **Short options:** `-v`, `-x`, `-f`
+- **Long options:** `--no-read`, `--verbose`
+
+## **1. Simple solution: iterate over all arguments**
+
+If you just want to detect flags regardless of their position:
+
+```
+#!/bin/bash
+
+for arg in "$@"; do
+    case "$arg" in
+        -v)
+            echo "Verbose enabled"
+            ;;
+        -x)
+            echo "Execute enabled"
+            ;;
+        --no-read)
+            echo "Reading disabled"
+            ;;
+    esac
+done
+```
+
+Works with:
+
+```
+./script.sh -v test --no-read
+./script.sh test --no-read -v
+```
+
+However, it doesn't handle combined flags like `-xvf`.
+
+## **2. Handle combined short flags (**`-xvf`**)**
+
+You can iterate over the characters of a short-option argument:
+
+```
+for arg in "$@"; do
+    if [[ "$arg" == -* && "$arg" != "--"* ]]; then
+        flags="${arg:1}"
+
+        for ((i=0; i<${#flags}; i++)); do
+            case "${flags:$i:1}" in
+                v) echo "Verbose enabled" ;;
+                x) echo "Execute enabled" ;;
+                f) echo "Force enabled" ;;
+            esac
+        done
+    fi
+done
+```
+
+Now `-xvf` is interpreted as three separate flags.
+
+## **3. Recommended: use getopts**
+
+`getopts` is Bash's built-in option parser.
+
+```
+#!/bin/bash
+
+while getopts "vxf" opt; do
+    case "$opt" in
+        v) echo "Verbose enabled" ;;
+        x) echo "Execute enabled" ;;
+        f) echo "Force enabled" ;;
+        ?) echo "Unknown option"; exit 1 ;;
+    esac
+done
+```
+
+It automatically handles:
+
+```
+./script.sh -v
+./script.sh -xvf
+./script.sh -f -v
+```
+
+One limitation: standard `getopts` does not support GNU-style long options such as `--no-read`.
+
+## **4. Handle both short and long options**
+
+For a simple parser supporting both, use a `while` loop and `case`:
+
+```
+#!/bin/bash
+
+verbose=false
+execute=false
+force=false
+no_read=false
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        -v) verbose=true ;;
+        -x) execute=true ;;
+        -f) force=true ;;
+        -vxf|-vfx|-xvf) verbose=true; execute=true; force=true ;;
+        --no-read) no_read=true ;;
+        --) shift; break ;;
+        -*) echo "Unknown option: $1"; exit 1 ;;
+        *) break ;;
+    esac
+
+    shift
+done
+
+echo "Verbose: $verbose"
+echo "Execute: $execute"
+echo "Force: $force"
+echo "No read: $no_read"
+
+echo "Remaining arguments: $@"
+```
+
+This also preserves positional arguments after the options.
+
+**One important detail:** This last implementation expects combined flags in the specific combinations listed. It doesn't automatically parse arbitrary combinations like `-vf` or `-xf`.
+
+## **Which should you use?**
+
+| Situation                | Recommended       |
+| ------------------------ | ----------------- |
+| Detect flags anywhere    | `for arg in "$@"` |
+| Short flags (`-v`, `-x`) | `getopts`         |
+| Combined flags (`-xvf`)  | `getopts`         |
+| Long flags (`--no-read`) | `case` + `while`  |
+| GNU-style CLI with both  | `getopt`          |
+
+For your own scripts, I'd learn `getopts` first, then `case`-based parsing for long options. These patterns cover most everyday Bash scripting.
